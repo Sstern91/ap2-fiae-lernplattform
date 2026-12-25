@@ -19,8 +19,17 @@ Im Ordner [`lernzettel/`](./lernzettel/) liegen zusätzlich die ausformulierten 
 - `03_Tests_Algorithmen_SQL_CPS_Skripting.md`
 - `04_Ueberblick_IT_Betrieb_Speicher_Block01_02.md`
 
-## Starten
+## Online nutzen (GitHub Pages – PC & Handy)
+
+👉 **Live-App:** https://sstern91.github.io/ap2-fiae-lernplattform/
+
+### Geräteübergreifende Speicherung (Handy ↔ PC)
+Im Menüpunkt **☁️ Geräte-Sync (Handy & PC)** stehen zwei Wege bereit:
+1. **Automatischer Cloud-Sync (Empfohlen):** Einmalig einen persönlichen GitHub-Token mit *ausschließlich* dem Recht `gist` auf PC und Handy eintragen. Der Lernstand wird ab dann automatisch in einem **privaten GitHub Gist** gesichert und konfliktfrei zusammengeführt (auch nach Offline-Lernphasen).
+2. **Sofort-Übertragung ohne Token:** Per 1-Klick einen **Sync-Link** kopieren/teilen und auf dem anderen Gerät öffnen.
+
+## Lokal starten
 
 Die Plattform benötigt **keinen Build-Prozess und keinen Server**:
 1. Repository klonen oder herunterladen
-2. `index.html` direkt im Browser öffnen (oder über **GitHub Pages** bereitstellen)
+2. `index.html` direkt im Browser öffnen

@@ -8,6 +8,7 @@
 </head>
 <body>
   <div class="app-shell">
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
     <!-- Sidebar Navigation -->
     <aside class="sidebar" id="sidebar">
       <div class="brand">
@@ -48,7 +49,12 @@
         </button>
         <button class="nav-item" data-view="cheatsheets">
           <span class="nav-icon">📚</span>
-          <span>Nachschlagewerk & Fallen</span>
+          <span>Nachschlagewerk &amp; Fallen</span>
+        </button>
+        <button class="nav-item" data-view="sync">
+          <span class="nav-icon">☁️</span>
+          <span>Geräte-Sync (Handy &amp; PC)</span>
+          <span class="sync-dot disconnected" id="sidebar-sync-dot" title="Cloud-Sync Status"></span>
         </button>
       </nav>
 
@@ -81,6 +87,10 @@
           <h1 class="page-title" id="page-title">Dashboard</h1>
         </div>
         <div class="topbar-right">
+          <button class="sync-pill disconnected" id="btn-sync-pill" title="Geräte-Synchronisierung öffnen">
+            <span class="sync-dot disconnected" id="topbar-sync-dot"></span>
+            <span id="topbar-sync-label">Sync</span>
+          </button>
           <div class="topic-select-wrap">
             <label for="global-topic-filter" class="sr-only">Themenbereich filtern</label>
             <select id="global-topic-filter" class="select-input">
@@ -108,6 +118,7 @@
   <script src="./js/data/drills.js"></script>
   <script src="./js/data/cheatsheets.js"></script>
   <script src="./js/storage.js"></script>
+  <script src="./js/sync.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

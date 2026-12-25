@@ -6,6 +6,7 @@
   "use strict";
 
   const Storage = window.AP2Storage;
+  const Sync = window.AP2Sync;
   const TOPICS = window.AP2_TOPICS || [];
   const FLASHCARDS = window.AP2_FLASHCARDS || [];
   const QUIZZES = window.AP2_QUIZZES || [];
@@ -54,6 +55,11 @@
   const $sidebarXp = document.getElementById("sidebar-xp");
   const $btnTheme = document.getElementById("btn-theme");
   const $sidebar = document.getElementById("sidebar");
+  const $sidebarBackdrop = document.getElementById("sidebar-backdrop");
+  const $btnSyncPill = document.getElementById("btn-sync-pill");
+  const $topbarSyncDot = document.getElementById("topbar-sync-dot");
+  const $topbarSyncLabel = document.getElementById("topbar-sync-label");
+  const $sidebarSyncDot = document.getElementById("sidebar-sync-dot");
   const $toastContainer = document.getElementById("toast-container");
 
   // =========================================================================
@@ -112,12 +118,54 @@
     Storage.save(state);
   }
 
+  function applyMergedState(merged) {
+    state = merged;
+    Storage.save(state);
+    updateChrome();
+    if (["dashboard", "sync"].includes(currentView)) {
+      render();
+    }
+  }
+
+  function triggerAutoSync() {
+    if (Sync && Sync.isConnected()) {
+      Sync.scheduleAutoSync(() => state, applyMergedState);
+    }
+  }
+
+  function formatSyncTime(iso) {
+    if (!iso) return "Noch nie";
+    try {
+      const d = new Date(iso);
+      return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr";
+    } catch (e) {
+      return iso;
+    }
+  }
+
+  function updateSyncUI() {
+    if (!Sync) return;
+    const s = Sync.getStatus();
+    const labels = {
+      disconnected: "Sync aus",
+      syncing: "Sync...",
+      synced: "Synchronisiert",
+      offline: "Offline",
+      error: "Sync-Fehler"
+    };
+    $btnSyncPill.className = `sync-pill ${s.status}`;
+    $topbarSyncDot.className = `sync-dot ${s.status}`;
+    $sidebarSyncDot.className = `sync-dot ${s.status}`;
+    $topbarSyncLabel.textContent = labels[s.status] || "Sync";
+  }
+
   function updateChrome() {
     const due = countDueCards("all");
     $badgeDue.textContent = due;
     $badgeDue.style.display = due > 0 ? "inline-block" : "none";
     $sidebarStreak.textContent = `${state.streak || 0} Tage 🔥`;
     $sidebarXp.textContent = `${state.xp || 0} XP`;
+    updateSyncUI();
 
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.view === currentView);
@@ -137,6 +185,7 @@
     }
     currentView = view;
     $sidebar.classList.remove("open");
+    if ($sidebarBackdrop) $sidebarBackdrop.classList.remove("open");
 
     const titles = {
       dashboard: "Dashboard & Lernfortschritt",
@@ -144,7 +193,8 @@
       quiz: "IHK-Quiz & Prüfungssimulator",
       matching: "Zuordnungs-Trainer",
       drills: "SQL-, Code- & Rechen-Drills",
-      cheatsheets: "Nachschlagewerk, Formeln & IHK-Fallen"
+      cheatsheets: "Nachschlagewerk, Formeln & IHK-Fallen",
+      sync: "Geräte-Sync (Handy & PC)"
     };
     $pageTitle.textContent = titles[view] || "AP2 FIAE Trainer";
 
@@ -377,6 +427,7 @@
 
     Storage.reviewCard(state, card.id, rating);
     updateChrome();
+    triggerAutoSync();
 
     if (rating === "again") {
       // Re-insert 2 positions later so the user practices it again immediately!
@@ -548,6 +599,7 @@
         b.addEventListener("click", (e) => {
           e.stopPropagation();
           const nowFlagged = Storage.toggleFlag(state, card.id);
+          triggerAutoSync();
           toast(nowFlagged ? "Karte markiert ⭐" : "Markierung entfernt");
           renderFlashcards();
         });
@@ -659,6 +711,7 @@
       gradeLabel: g.label
     });
     updateChrome();
+    triggerAutoSync();
     renderQuiz();
   }
 
@@ -916,6 +969,7 @@
       if (matchActive.matchedIds.size === matchActive.set.pairs.length) {
         Storage.recordMatching(state, matchActive.set.id, matchActive.mistakes);
         updateChrome();
+        triggerAutoSync();
         toast(`Set gemeistert! (+${matchActive.mistakes === 0 ? 30 : 18} XP)`);
       }
       renderMatching();
@@ -1184,6 +1238,7 @@
         Storage.recordDrill(state, drill.id, solved);
       }
       updateChrome();
+      triggerAutoSync();
       renderDrills();
     }
 
@@ -1283,6 +1338,178 @@
   }
 
   // =========================================================================
+  // View 7: Cross-Device Cloud Sync (GitHub Private Gist + Sync-Link)
+  // =========================================================================
+  function buildSyncUrl() {
+    const code = Storage.encodeSyncCode(state);
+    const base = window.location.href.split("#")[0];
+    return `${base}#sync=${code}`;
+  }
+
+  function renderSync() {
+    const s = Sync ? Sync.getStatus() : { status: "disconnected" };
+    const connected = Sync && Sync.isConnected();
+    const tokenUrl = "https://github.com/settings/tokens/new?description=AP2+Lernplattform+Sync&scopes=gist";
+
+    $content.innerHTML = `
+      <div class="quiz-wrap">
+        <div class="card" style="margin-bottom:18px;">
+          <div class="topic-head" style="margin-bottom:10px;">
+            <div>
+              <span class="badge badge-primary">Empfohlen · Automatisch</span>
+              <h3 style="margin:8px 0 4px;">☁️ Cloud-Sync über deinen privaten GitHub Gist</h3>
+              <p style="margin:0; font-size:0.9rem; color:var(--text-muted);">
+                Dein Lernstand (Karten, Leitner-Boxen, Quiz-Noten, Drills, XP) wird automatisch in einem <strong>privaten (geheimen) GitHub Gist</strong> gespeichert und zwischen Handy &amp; PC konfliktfrei zusammengeführt.
+              </p>
+            </div>
+            <span class="badge ${connected ? "badge-success" : "badge-neutral"}">
+              ${connected ? "✓ Verbunden (@" + escHtml(s.username || "GitHub") + ")" : "Nicht verbunden"}
+            </span>
+          </div>
+
+          ${connected ? `
+            <div class="streak-card" style="margin:14px 0;">
+              <div class="streak-row"><span class="streak-label">GitHub-Konto</span><strong>@${escHtml(s.username || "GitHub")}</strong></div>
+              <div class="streak-row"><span class="streak-label">Letzte Synchronisierung</span><strong>${escHtml(formatSyncTime(s.lastSyncAt))}</strong></div>
+              <div class="streak-row"><span class="streak-label">Status</span><strong>${s.status === "syncing" ? "Synchronisiere..." : s.status === "error" ? "Fehler: " + escHtml(s.lastError) : s.status === "offline" ? "Offline (wartet auf Verbindung)" : "Aktiv & synchronisiert ✓"}</strong></div>
+            </div>
+            <p style="font-size:0.86rem; color:var(--text-muted); margin:0 0 14px;">
+              <strong>So verbindest du dein zweites Gerät (Handy/PC):</strong> Öffne einfach <code>${escHtml(window.location.href.split("#")[0])}</code> auf dem anderen Gerät, gehe auf <strong>☁️ Geräte-Sync</strong> und gib denselben Token ein – dein privater Gist wird automatisch gefunden und zusammengeführt!
+            </p>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="btn btn-primary" id="btn-sync-now">🔄 Jetzt synchronisieren</button>
+              <button class="btn btn-ghost" id="btn-sync-disconnect">Verbindung auf diesem Gerät trennen</button>
+            </div>
+          ` : `
+            <ol class="sync-steps">
+              <li>Erstelle einmalig einen GitHub-Token mit <strong>ausschließlich</strong> dem Recht <code>gist</code> (kein Repo-Zugriff nötig):
+                <a href="${tokenUrl}" target="_blank" rel="noopener noreferrer">Token auf GitHub erstellen ↗</a>
+              </li>
+              <li>Kopiere den erzeugten Token (<code>ghp_...</code>) und füge ihn hier ein.</li>
+              <li>Gib denselben Token einmalig auch auf deinem Handy ein – ab sofort synchronisieren beide Geräte vollautomatisch!</li>
+            </ol>
+
+            ${s.status === "error" && s.lastError ? `<div class="explanation-box wrong" style="margin-bottom:14px;"><strong>Verbindungsfehler:</strong> ${escHtml(s.lastError)}</div>` : ""}
+
+            <div class="drill-input-row" style="margin-top:8px;">
+              <input type="password" id="sync-token-input" class="text-input" style="flex:1; min-width:240px;" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="off" />
+              <button class="btn btn-primary" id="btn-sync-connect">☁️ Verbinden &amp; synchronisieren</button>
+            </div>
+            <p style="font-size:0.78rem; color:var(--text-soft); margin:10px 0 0;">
+              🔒 Sicherheit: Dein Token bleibt ausschließlich lokal in diesem Browser (<code>localStorage</code>) und wird niemals in Backups oder Sync-Links exportiert.
+            </p>
+          `}
+        </div>
+
+        <div class="card">
+          <span class="badge badge-neutral">Schnell-Alternative ohne Token</span>
+          <h3 style="margin:8px 0 4px;">🔗 Sync-Link / Teilen (Sofort-Übertragung)</h3>
+          <p style="margin:0 0 14px; font-size:0.9rem; color:var(--text-muted);">
+            Möchtest du deinen Stand einmalig schnell ans Handy oder zurück an den PC schicken? Erzeuge einen Sync-Link und öffne ihn einfach auf dem anderen Gerät – beide Lernstände werden automatisch zusammengeführt.
+          </p>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:18px;">
+            <button class="btn btn-secondary" id="btn-copy-synclink">📋 Sync-Link kopieren</button>
+            <button class="btn btn-secondary" id="btn-share-synclink">📤 Teilen (WhatsApp / Mail / AirDrop)</button>
+          </div>
+
+          <div style="border-top:1px solid var(--border); padding-top:14px;">
+            <label for="sync-code-paste" style="display:block; font-size:0.86rem; font-weight:600; margin-bottom:6px;">
+              Oder Sync-Link / Sync-Code hier einfügen:
+            </label>
+            <div class="drill-input-row" style="margin-top:0;">
+              <input type="text" id="sync-code-paste" class="text-input" style="flex:1; min-width:220px;" placeholder="https://...#sync=... oder Code einfügen" />
+              <button class="btn btn-primary" id="btn-apply-synccode">Zusammenführen ✓</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const $connect = document.getElementById("btn-sync-connect");
+    if ($connect) {
+      $connect.addEventListener("click", async () => {
+        const token = document.getElementById("sync-token-input").value;
+        $connect.disabled = true;
+        $connect.textContent = "Verbinde...";
+        try {
+          const cfg = await Sync.connect(token, () => state, applyMergedState);
+          toast(`Verbunden als @${cfg.username} – Lernstand synchronisiert ☁️`);
+          renderSync();
+        } catch (err) {
+          toast("Sync fehlgeschlagen: " + err.message);
+          renderSync();
+        }
+      });
+    }
+
+    const $now = document.getElementById("btn-sync-now");
+    if ($now) {
+      $now.addEventListener("click", async () => {
+        $now.disabled = true;
+        $now.textContent = "Synchronisiere...";
+        const ok = await Sync.syncNow(() => state, applyMergedState);
+        toast(ok ? "Lernstand erfolgreich synchronisiert ☁️" : "Sync fehlgeschlagen – prüfe Verbindung/Token.");
+        renderSync();
+      });
+    }
+
+    const $disc = document.getElementById("btn-sync-disconnect");
+    if ($disc) {
+      $disc.addEventListener("click", () => {
+        Sync.disconnect();
+        updateChrome();
+        renderSync();
+        toast("Cloud-Sync getrennt (lokaler Lernstand bleibt erhalten).");
+      });
+    }
+
+    document.getElementById("btn-copy-synclink").addEventListener("click", async () => {
+      const url = buildSyncUrl();
+      try {
+        await navigator.clipboard.writeText(url);
+        toast("Sync-Link in die Zwischenablage kopiert 📋");
+      } catch (e) {
+        prompt("Kopiere diesen Sync-Link:", url);
+      }
+    });
+
+    document.getElementById("btn-share-synclink").addEventListener("click", async () => {
+      const url = buildSyncUrl();
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: "AP2 FIAE Lernstand synchronisieren",
+            text: "Öffne diesen Link auf deinem anderen Gerät, um deinen AP2-Lernstand zu übernehmen:",
+            url
+          });
+          return;
+        } catch (e) { /* user cancelled or unsupported */ }
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        toast("Sync-Link kopiert – einfach an dich selbst senden! 📤");
+      } catch (e) {
+        prompt("Kopiere diesen Sync-Link:", url);
+      }
+    });
+
+    document.getElementById("btn-apply-synccode").addEventListener("click", () => {
+      const raw = document.getElementById("sync-code-paste").value;
+      try {
+        const imported = Storage.decodeSyncCode(raw);
+        state = Storage.mergeStates(state, imported);
+        Storage.save(state);
+        updateChrome();
+        triggerAutoSync();
+        renderSync();
+        toast("Lernstand erfolgreich zusammengeführt ✓");
+      } catch (e) {
+        toast("Ungültiger Sync-Link oder Code!");
+      }
+    });
+  }
+
+  // =========================================================================
   // Master Render & Initialization
   // =========================================================================
   function render() {
@@ -1292,6 +1519,7 @@
     else if (currentView === "matching") renderMatching();
     else if (currentView === "drills") renderDrills();
     else if (currentView === "cheatsheets") renderCheatsheets();
+    else if (currentView === "sync") renderSync();
   }
 
   function init() {
@@ -1311,9 +1539,61 @@
       btn.addEventListener("click", () => switchView(btn.dataset.view));
     });
 
-    // Mobile drawer
+    // Mobile drawer + backdrop
     document.getElementById("btn-menu").addEventListener("click", () => {
-      $sidebar.classList.toggle("open");
+      const open = $sidebar.classList.toggle("open");
+      if ($sidebarBackdrop) $sidebarBackdrop.classList.toggle("open", open);
+    });
+
+    if ($sidebarBackdrop) {
+      $sidebarBackdrop.addEventListener("click", () => {
+        $sidebar.classList.remove("open");
+        $sidebarBackdrop.classList.remove("open");
+      });
+    }
+
+    // Topbar Sync pill opens Sync view (or triggers immediate sync if already there)
+    if ($btnSyncPill) {
+      $btnSyncPill.addEventListener("click", () => {
+        if (currentView === "sync" && Sync && Sync.isConnected()) {
+          Sync.syncNow(() => state, applyMergedState);
+        } else {
+          switchView("sync");
+        }
+      });
+    }
+
+    // Listen to Sync status changes
+    if (Sync) {
+      Sync.onStatusChange(() => updateSyncUI());
+    }
+
+    // Check URL hash for incoming #sync=... link on startup
+    if (window.location.hash && window.location.hash.startsWith("#sync=")) {
+      try {
+        const incoming = Storage.decodeSyncCode(window.location.hash);
+        state = Storage.mergeStates(state, incoming);
+        Storage.save(state);
+        history.replaceState(null, "", window.location.href.split("#")[0]);
+        setTimeout(() => toast("Lernstand aus Sync-Link übernommen & zusammengeführt ✓"), 300);
+      } catch (e) {
+        console.warn("Konnte Sync-Link nicht lesen:", e);
+      }
+    }
+
+    // Auto-pull on startup, tab focus, and coming back online
+    if (Sync && Sync.isConnected()) {
+      Sync.syncNow(() => state, applyMergedState);
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && Sync && Sync.isConnected()) {
+        Sync.syncNow(() => state, applyMergedState);
+      }
+    });
+    window.addEventListener("online", () => {
+      if (Sync && Sync.isConnected()) {
+        Sync.syncNow(() => state, applyMergedState);
+      }
     });
 
     // Theme toggle
@@ -1349,12 +1629,13 @@
         try {
           const parsed = JSON.parse(reader.result);
           if (!parsed || typeof parsed !== "object") throw new Error("Ungültige Datei");
-          state = Object.assign(Storage.defaultState(), parsed);
+          state = Storage.mergeStates(state, parsed);
           Storage.save(state);
           applyTheme(state.theme || "light");
           updateChrome();
+          triggerAutoSync();
           render();
-          toast("Lernstand erfolgreich geladen 📂");
+          toast("Lernstand erfolgreich zusammengeführt 📂");
         } catch (err) {
           toast("Fehler beim Laden der Backup-Datei!");
         }
