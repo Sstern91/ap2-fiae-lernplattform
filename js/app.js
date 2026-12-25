@@ -1663,6 +1663,37 @@
       }
     });
 
+    // PWA Service Worker registration & Install prompt (only over HTTPS / localhost)
+    if ("serviceWorker" in navigator && (window.location.protocol === "https:" || window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")) {
+      navigator.serviceWorker.register("./sw.js").catch((err) => {
+        console.warn("Service Worker Registrierung fehlgeschlagen:", err);
+      });
+    }
+
+    let deferredInstallPrompt = null;
+    const $installBtn = document.getElementById("btn-install-pwa");
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if ($installBtn) $installBtn.style.display = "inline-flex";
+    });
+    if ($installBtn) {
+      $installBtn.addEventListener("click", async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === "accepted") {
+          toast("App wird installiert 📲");
+          $installBtn.style.display = "none";
+        }
+        deferredInstallPrompt = null;
+      });
+    }
+    window.addEventListener("appinstalled", () => {
+      if ($installBtn) $installBtn.style.display = "none";
+      toast("AP2 Trainer wurde als App installiert ✓");
+    });
+
     updateChrome();
     render();
   }
